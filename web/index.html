@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Drive Play - Player de Vídeos do Google Drive</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #0b0c10; color: #c5c6c7; padding: 20px; }
+  .container { max-width: 900px; margin: 0 auto; }
+  header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+  h1 { font-size: 1.5rem; }
+  .btn { padding: 8px 16px; border: none; border-radius: 6px; cursor: pointer; font-weight: 600; }
+  .btn-primary { background: #1a73e8; color: #fff; }
+  .btn-primary:hover { background: #1557b0; }
+  .card { background: #1f2024; border-radius: 12px; padding: 20px; margin-bottom: 20px; box-shadow: 0 4px 6px rgba(0,0,0,0.3); }
+  .player { width: 100%; max-width: 640px; margin: 0 auto 20px; background: #000; border-radius: 8px; }
+  video { width: 100%; border-radius: 8px; background: #000; }
+  .file-list { list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+  .file-item { background: #2a2b31; border-radius: 8px; padding: 12px; cursor: pointer; border: 1px solid transparent; }
+  .file-item:hover { border-color: #1a73e8; }
+  .file-item h3 { font-size: 0.95rem; margin-bottom: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-item .size { font-size: 0.8rem; color: #8ab4f8; }
+  .muted { opacity: 0.6; }
+  #auth-box { text-align: center; padding: 40px 20px; }
+  #app { display: none; }
+  .msg { margin-bottom: 16px; padding: 10px 14px; border-radius: 6px; font-size: 0.9rem; }
+  .msg-error { background: #7f1d1d; color: #ffcdcd; }
+  .msg-info { background: #1f3a5f; color: #bfdbfe; }
+</style>
+</head>
+<body>
+<div class="container">
+  <header>
+    <h1>Drive Play</h1>
+    <button class="btn btn-primary" id="btnLogin">Entrar com o Google</button>
+  </header>
+
+  <div id="auth-box" class="card">
+    <h2>Bem-vindo ao Drive Play</h2>
+    <p class="muted">Conecte sua conta do Google para listar e reproduzir seus vídeos do Drive.</p>
+  </div>
+
+  <div id="app">
+    <div class="card">
+      <h2>Meus Vídeos</h2>
+      <div id="msg"></div>
+      <ul class="file-list" id="fileList"></ul>
+    </div>
+
+    <div class="card">
+      <h2>Reprodutor</h2>
+      <div class="player">
+        <video id="video" controls preload="metadata" poster=""></video>
+      </div>
+      <p id="currentTitle" style="text-align:center; margin-top:8px;"></p>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = window.location.origin;
+const btnLogin = document.getElementById('btnLogin');
+const authBox = document.getElementById('auth-box');
+const app = document.getElementById('app');
+const fileList = document.getElementById('fileList');
+const msgEl = document.getElementById('msg');
+const video = document.getElementById('video');
+const currentTitle = document.getElementById('currentTitle');
+
+function showMsg(text, type = 'info') {
+  msgEl.innerHTML = `<div class="msg msg-${type}">${text}</div>`;
+}
+
+btnLogin.addEventListener('click', () => {
+  fetch(`${API}/auth/url`)
+    .then(r => r.json())
+    .then(data => {
+      if (data.url) window.location.href = data.url;
+      else showMsg('Erro ao obter URL de auth: ' + JSON.stringify(data), 'error');
+    })
+    .catch(err => showMsg('Erro: ' + err, 'error'));
+});
+
+async function loadFiles() {
+  showMsg('Carregando vídeos...', 'info');
+  const res = await fetch(`${API}/files`);
+  if (res.status === 401) {
+    showMsg('Não autenticado. Clique em "Entrar com o Google".', 'error');
+    return;
+  }
+  const data = await res.json();
+  fileList.innerHTML = '';
+  if (!data.files || data.files.length === 0) {
+    fileList.innerHTML = '<li style="grid-column: 1/-1; text-align:center; opacity:.6;">Nenhum vídeo encontrado.</li>';
+    showMsg(`${data.files ? data.files.length : 0} vídeo(s) carregado(s).`);
+    return;
+  }
+  data.files.forEach(f => {
+    const li = document.createElement('li');
+    li.className = 'file-item';
+    li.innerHTML = `<h3 title="${f.name}">${f.name}</h3><div class="size">${(f.size/1024/1024).toFixed(2)} MB</div>`;
+    li.onclick = () => play(f.id, f.name, f.mimeType);
+    fileList.appendChild(li);
+  });
+  showMsg(`${data.files.length} vídeo(s) carregado(s).`);
+}
+
+function play(fileId, name, mimeType) {
+  currentTitle.textContent = name;
+  video.src = `${API}/stream/${fileId}`;
+  video.load();
+  video.play().catch(() => {});
+}
+
+document.getElementById('app').style.display = 'block';
+authBox.style.display = 'none';
+loadFiles();
+</script>
+</body>
+</html>
